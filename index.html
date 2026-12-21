@@ -18,15 +18,19 @@ small{display:block;color:var(--mute)}
 .nav{display:flex;justify-content:space-between;align-items:center}
 .nav button{width:52px}
 button{touch-action:manipulation}
+hr{border:0;border-top:2px solid var(--main);margin:16px 0}
 </style>
 </head>
 <body>
 <div class="nav"><button type="button" id="prev" aria-label="Previous month">‹</button><strong id="month"></strong><button type="button" id="next" aria-label="Next month">›</button></div>
 <h1 id="total"></h1>
+<hr>
+<h2>Summary</h2>
 <ul id="cats"></ul>
+<hr>
 <form id="form">
 <input id="amount" type="number" step="0.01" min="0.01" inputmode="decimal" placeholder="Amount" aria-label="Amount" required>
-<select id="category" aria-label="Category"><option>Groceries</option><option>Coles</option><option>Woolworths</option><option>Transport</option><option>Eating out</option><option>Bills</option><option>Gifts</option><option>Other</option></select>
+<select id="category" aria-label="Category"><option>Groceries</option><option>Transport</option><option>Eating out</option><option>Bills</option><option>Gifts</option><option>Other</option></select>
 <input id="date" type="date" aria-label="Date" required>
 <input id="note" placeholder="Note (optional)" aria-label="Note">
 <button class="go">Add expense</button>
