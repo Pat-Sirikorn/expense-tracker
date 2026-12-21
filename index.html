@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Expenses</title>
+<style>
+:root{color-scheme:light dark;--bg:#eef4f1;--card:#fff;--ink:#14332b;--mute:#566d66;--main:#0b6e55;--on:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1d19;--card:#172a24;--ink:#e6f2ee;--mute:#9bb5ac;--main:#5fd0ae;--on:#08221a}}
+body{margin:0 auto;max-width:460px;padding:20px;background:var(--bg);color:var(--ink);font:16px system-ui,sans-serif}
+h1{font-size:2.6rem;margin:4px 0 16px}
+input,select,button{font:inherit;box-sizing:border-box;width:100%;padding:11px;margin-bottom:8px;border-radius:8px;border:1px solid var(--mute);background:var(--card);color:var(--ink)}
+.go{background:var(--main);color:var(--on);border:0;font-weight:600}
+ul{list-style:none;padding:0}
+li{display:flex;justify-content:space-between;align-items:center;gap:8px;background:var(--card);padding:10px 12px;border-radius:8px;margin-bottom:6px}
+li button{width:auto;margin:0;padding:6px 10px}
+small{display:block;color:var(--mute)}
+</style>
+</head>
+<body>
+<small id="month"></small>
+<h1 id="total"></h1>
+<ul id="cats"></ul>
+<form id="form">
+<input id="amount" type="number" step="0.01" min="0.01" inputmode="decimal" placeholder="Amount" aria-label="Amount" required>
+<select id="category" aria-label="Category"><option>Groceries</option><option>Transport</option><option>Eating out</option><option>Bills</option><option>Gifts</option><option>Other</option></select>
+<input id="date" type="date" aria-label="Date" required>
+<input id="note" placeholder="Note (optional)" aria-label="Note">
+<button class="go">Add expense</button>
+</form>
+<button type="button" id="export">Export CSV</button>
+<h2>All expenses</h2>
+<ul id="list"></ul>
+<script>
+const $=id=>document.getElementById(id);
+const money=c=>new Intl.NumberFormat('en-AU',{style:'currency',currency:'AUD'}).format(c/100);
+let items=[];
+try{items=JSON.parse(localStorage.getItem('expenses'))||[]}catch(e){}
+const today=()=>{const d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,10)};
+function row(left,sub,right,onDelete){
+  const li=document.createElement('li'),a=document.createElement('span'),b=document.createElement('span');
+  a.textContent=left;
+  if(sub){const s=document.createElement('small');s.textContent=sub;a.append(s)}
+  b.textContent=right+' ';
+  if(onDelete){const x=document.createElement('button');x.textContent='Delete';x.onclick=()=>{if(x.textContent==='Delete')x.textContent='Tap again';else onDelete()};b.append(x)}
+  li.append(a,b);return li;
+}
+function save(){
+  try{localStorage.setItem('expenses',JSON.stringify(items))}catch(e){alert('Could not save on this device.')}
+}
+function draw(){
+  const m=today().slice(0,7),mine=items.filter(i=>i.date.startsWith(m)),sums={};
+  mine.forEach(i=>sums[i.category]=(sums[i.category]||0)+i.cents);
+  $('month').textContent='Spent in '+new Date().toLocaleDateString('en-AU',{month:'long',year:'numeric'});
+  $('total').textContent=money(mine.reduce((t,i)=>t+i.cents,0));
+  $('cats').replaceChildren(...Object.entries(sums).sort((a,b)=>b[1]-a[1]).map(([k,v])=>row(k,'',money(v))));
+  $('list').replaceChildren(...[...items].sort((a,b)=>b.date.localeCompare(a.date)).map(i=>
+    row(i.note||i.category,i.date+', '+i.category,money(i.cents),()=>{
+      items=items.filter(x=>x!==i);save();draw();
+    })));
+}
+$('export').onclick=()=>{
+  const q=v=>{v=String(v);if(/^[=+\-@]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'};
+  const rows=[['Date','Category','Note','Amount'],...items.map(i=>[i.date,i.category,i.note,(i.cents/100).toFixed(2)])];
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob(['\ufeff'+rows.map(r=>r.map(q).join(',')).join('\r\n')],{type:'text/csv'}));
+  a.download='expenses-'+today()+'.csv';
+  a.click();
+};
+$('date').value=today();
+$('form').onsubmit=e=>{
+  e.preventDefault();
+  items.push({cents:Math.round($('amount').value*100),category:$('category').value,date:$('date').value,note:$('note').value.trim()});
+  save();draw();
+  $('amount').value='';$('note').value='';
+};
+draw();
+</script>
+</body>
+</html>
