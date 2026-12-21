@@ -15,10 +15,12 @@ ul{list-style:none;padding:0}
 li{display:flex;justify-content:space-between;align-items:center;gap:8px;background:var(--card);padding:10px 12px;border-radius:8px;margin-bottom:6px}
 li button{width:auto;margin:0;padding:6px 10px}
 small{display:block;color:var(--mute)}
+.nav{display:flex;justify-content:space-between;align-items:center}
+.nav button{width:52px}
 </style>
 </head>
 <body>
-<small id="month"></small>
+<div class="nav"><button type="button" id="prev" aria-label="Previous month">‹</button><strong id="month"></strong><button type="button" id="next" aria-label="Next month">›</button></div>
 <h1 id="total"></h1>
 <ul id="cats"></ul>
 <form id="form">
@@ -29,7 +31,7 @@ small{display:block;color:var(--mute)}
 <button class="go">Add expense</button>
 </form>
 <button type="button" id="export">Export CSV</button>
-<h2>All expenses</h2>
+<h2 id="heading"></h2>
 <ul id="list"></ul>
 <script>
 const $=id=>document.getElementById(id);
@@ -48,13 +50,19 @@ function row(left,sub,right,onDelete){
 function save(){
   try{localStorage.setItem('expenses',JSON.stringify(items))}catch(e){alert('Could not save on this device.')}
 }
+let shown=today().slice(0,7);
+const monthName=(m,o)=>new Date(m+'-01T00:00').toLocaleDateString('en-AU',o);
+function shift(n){const [y,mo]=shown.split('-').map(Number),d=new Date(y,mo-1+n,1);shown=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');draw()}
+$('prev').onclick=()=>shift(-1);
+$('next').onclick=()=>shift(1);
 function draw(){
-  const m=today().slice(0,7),mine=items.filter(i=>i.date.startsWith(m)),sums={};
+  const mine=items.filter(i=>i.date.startsWith(shown)),sums={};
   mine.forEach(i=>sums[i.category]=(sums[i.category]||0)+i.cents);
-  $('month').textContent='Spent in '+new Date().toLocaleDateString('en-AU',{month:'long',year:'numeric'});
+  $('month').textContent=monthName(shown,{month:'long',year:'numeric'});
+  $('heading').textContent='Expenses in '+monthName(shown,{month:'long'});
   $('total').textContent=money(mine.reduce((t,i)=>t+i.cents,0));
   $('cats').replaceChildren(...Object.entries(sums).sort((a,b)=>b[1]-a[1]).map(([k,v])=>row(k,'',money(v))));
-  $('list').replaceChildren(...[...items].sort((a,b)=>b.date.localeCompare(a.date)).map(i=>
+  $('list').replaceChildren(...[...mine].sort((a,b)=>b.date.localeCompare(a.date)).map(i=>
     row(i.note||i.category,i.date+', '+i.category,money(i.cents),()=>{
       items=items.filter(x=>x!==i);save();draw();
     })));
@@ -71,6 +79,7 @@ $('date').value=today();
 $('form').onsubmit=e=>{
   e.preventDefault();
   items.push({cents:Math.round($('amount').value*100),category:$('category').value,date:$('date').value,note:$('note').value.trim()});
+  shown=$('date').value.slice(0,7);
   save();draw();
   $('amount').value='';$('note').value='';
 };
