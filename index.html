@@ -19,6 +19,16 @@ small{display:block;color:var(--mute)}
 .nav button{width:52px}
 button{touch-action:manipulation}
 hr{border:0;border-top:2px solid var(--main);margin:16px 0}
+h3{font-size:1rem;margin:12px 0 6px}
+#budgetForm{display:grid;grid-template-columns:1fr 1fr auto;gap:6px}
+#budgetForm select,#budgetForm input,#budgetForm button{min-width:0;margin:0;padding:6px 8px}
+#budgetMsg{grid-column:1/-1}
+.lock{display:flex;align-items:center;gap:8px;min-height:44px}
+#lock{appearance:none;width:48px;height:28px;margin:0;padding:0;border-radius:14px;position:relative;flex:none}
+#lock::before{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:var(--mute);transition:left .2s}
+#lock:checked{background:var(--main)}
+#lock:checked::before{left:23px;background:var(--on)}
+#budgetForm :disabled{opacity:.4}
 </style>
 </head>
 <body>
@@ -27,6 +37,14 @@ hr{border:0;border-top:2px solid var(--main);margin:16px 0}
 <hr>
 <h2>Summary</h2>
 <ul id="cats"></ul>
+<h3>Budgets</h3>
+<label class="lock"><input type="checkbox" role="switch" id="lock"><span id="lockText"></span></label>
+<form id="budgetForm">
+<select id="budgetCategory" aria-label="Budget category"></select>
+<input id="budget" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0 removes" aria-label="Monthly budget">
+<button class="go">Save</button>
+<small id="budgetMsg" role="status"></small>
+</form>
 <hr>
 <form id="form">
 <input id="amount" type="number" step="0.01" min="0.01" inputmode="decimal" placeholder="Amount" aria-label="Amount" required>
@@ -55,18 +73,51 @@ function row(left,sub,right,onDelete){
 function save(){
   try{localStorage.setItem('expenses',JSON.stringify(items))}catch(e){alert('Could not save on this device.')}
 }
+let budgets={};
+try{budgets=JSON.parse(localStorage.getItem('budgets'))||{}}catch(e){}
+$('budgetCategory').innerHTML=$('category').innerHTML;
+let locks={};
+try{locks=JSON.parse(localStorage.getItem('budgetLocks'))||{}}catch(e){}
+const plan=()=>locks[shown]||budgets;
+const fillBudget=()=>{const c=plan()[$('budgetCategory').value];$('budget').value=c?(c/100).toFixed(2):''};
+$('budgetCategory').onchange=()=>{fillBudget();$('budgetMsg').textContent=''};
+$('lock').onchange=()=>{
+  const next={...locks};
+  if($('lock').checked)next[shown]={...budgets};else delete next[shown];
+  $('budgetMsg').textContent='';
+  try{localStorage.setItem('budgetLocks',JSON.stringify(next));locks=next}
+  catch(e){$('budgetMsg').textContent='Could not save on this device.'}
+  draw();
+};
+$('budgetForm').onsubmit=e=>{
+  e.preventDefault();
+  if(locks[shown])return;
+  const k=$('budgetCategory').value,c=Math.round($('budget').value*100);
+  if(c>0)budgets[k]=c;else delete budgets[k];
+  try{localStorage.setItem('budgets',JSON.stringify(budgets));$('budgetMsg').textContent=k+(c>0?' budget saved.':' budget removed.')}
+  catch(err){$('budgetMsg').textContent='Could not save on this device.'}
+  fillBudget();draw();
+};
 let shown=today().slice(0,7);
 const monthName=(m,o)=>new Date(m+'-01T00:00').toLocaleDateString('en-AU',o);
-function shift(n){const [y,mo]=shown.split('-').map(Number),d=new Date(y,mo-1+n,1);shown=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');draw()}
+function shift(n){$('budgetMsg').textContent='';const [y,mo]=shown.split('-').map(Number),d=new Date(y,mo-1+n,1);shown=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');draw()}
 $('prev').onclick=()=>shift(-1);
 $('next').onclick=()=>shift(1);
 function draw(){
   const mine=items.filter(i=>i.date.startsWith(shown)),sums={};
   mine.forEach(i=>sums[i.category]=(sums[i.category]||0)+i.cents);
+  const budgets=plan(),locked=!!locks[shown];
+  $('lock').checked=locked;
+  $('lockText').textContent=(locked?'Locked for ':'Slide to lock ')+monthName(shown,{month:'long',year:'numeric'});
+  for(const el of $('budgetForm').querySelectorAll('select,input,button'))el.disabled=locked;
+  fillBudget();
   $('month').textContent=monthName(shown,{month:'long',year:'numeric'});
   $('heading').textContent='Expenses in '+monthName(shown,{month:'long'});
   $('total').textContent=money(mine.reduce((t,i)=>t+i.cents,0));
-  $('cats').replaceChildren(...Object.entries(sums).sort((a,b)=>b[1]-a[1]).map(([k,v])=>row(k,'',money(v))));
+  $('cats').replaceChildren(...Object.keys({...budgets,...sums}).sort((a,b)=>(sums[b]||0)-(sums[a]||0)).map(k=>{
+    const v=sums[k]||0,b=budgets[k];
+    return b?row(k,money(v)+' of '+money(b),money(Math.abs(b-v))+(v>b?' over':' left')):row(k,'',money(v));
+  }));
   $('list').replaceChildren(...[...mine].sort((a,b)=>b.date.localeCompare(a.date)).map(i=>
     row(i.note||i.category,i.date+', '+i.category,money(i.cents),()=>{
       items=items.filter(x=>x!==i);save();draw();
