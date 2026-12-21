@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Expenses</title>
+<style>
+:root{color-scheme:light dark;--bg:#eef4f1;--card:#fff;--ink:#14332b;--mute:#566d66;--main:#0b6e55;--on:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1d19;--card:#172a24;--ink:#e6f2ee;--mute:#9bb5ac;--main:#5fd0ae;--on:#08221a}}
+body{margin:0 auto;max-width:460px;padding:20px;background:var(--bg);color:var(--ink);font:16px system-ui,sans-serif}
+h1{font-size:2.6rem;margin:4px 0 16px}
+input,select,button{font:inherit;box-sizing:border-box;width:100%;padding:11px;margin-bottom:8px;border-radius:8px;border:1px solid var(--mute);background:var(--card);color:var(--ink)}
+.go{background:var(--main);color:var(--on);border:0;font-weight:600}
+ul{list-style:none;padding:0}
+li{display:flex;justify-content:space-between;align-items:center;gap:8px;background:var(--card);padding:10px 12px;border-radius:8px;margin-bottom:6px}
+li button{width:auto;margin:0;padding:6px 10px}
+small{display:block;color:var(--mute)}
+.nav{display:flex;justify-content:space-between;align-items:center}
+.nav button{width:52px}
+button{touch-action:manipulation}
+hr{border:0;border-top:2px solid var(--main);margin:16px 0}
+h3{font-size:1rem;margin:12px 0 6px}
+#budgetForm{display:grid;grid-template-columns:1fr 1fr auto;gap:6px}
+#budgetForm select,#budgetForm input,#budgetForm button{min-width:0;margin:0;padding:6px 8px}
+#budgetMsg{grid-column:1/-1}
+.lock{display:flex;align-items:center;gap:8px;min-height:44px}
+#lock{appearance:none;width:48px;height:28px;margin:0;padding:0;border-radius:14px;position:relative;flex:none}
+#lock::before{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:var(--mute);transition:left .2s}
+#lock:checked{background:var(--main)}
+#lock:checked::before{left:23px;background:var(--on)}
+#budgetForm :disabled{opacity:.4}
+#form input,#form select{display:block;height:46px;min-width:0}
+#date{-webkit-appearance:none;appearance:none;line-height:22px}
+</style>
+</head>
+<body>
+<div class="nav"><button type="button" id="prev" aria-label="Previous month">‹</button><strong id="month"></strong><button type="button" id="next" aria-label="Next month">›</button></div>
+<h1 id="total"></h1>
+<hr>
+<h2>Summary</h2>
+<ul id="cats"></ul>
+<h3>Budgets</h3>
+<label class="lock"><input type="checkbox" role="switch" id="lock"><span id="lockText"></span></label>
+<form id="budgetForm">
+<select id="budgetCategory" aria-label="Budget category"></select>
+<input id="budget" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0 removes" aria-label="Monthly budget">
+<button class="go">Save</button>
+<small id="budgetMsg" role="status"></small>
+</form>
+<hr>
+<form id="form">
+<input id="amount" type="number" step="0.01" min="0.01" inputmode="decimal" placeholder="Amount" aria-label="Amount" required>
+<select id="category" aria-label="Category"><option>Groceries</option><option>Coles</option><option>Woolworths</option><option>Transport</option><option>Eating out</option><option>Bills</option><option>Gifts</option><option>Other</option></select>
+<input id="date" type="date" aria-label="Date" required>
+<input id="note" placeholder="Note (optional)" aria-label="Note">
+<button class="go">Add expense</button>
+</form>
+<button type="button" id="export">Export CSV</button>
+<h2 id="heading"></h2>
+<ul id="list"></ul>
+<script>
+const $=id=>document.getElementById(id);
+const money=c=>new Intl.NumberFormat('en-AU',{style:'currency',currency:'AUD'}).format(c/100);
+let items=[];
+try{items=JSON.parse(localStorage.getItem('expenses'))||[]}catch(e){}
+const today=()=>{const d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,10)};
+function row(left,sub,right,onDelete){
+  const li=document.createElement('li'),a=document.createElement('span'),b=document.createElement('span');
+  a.textContent=left;
+  if(sub){const s=document.createElement('small');s.textContent=sub;a.append(s)}
+  b.textContent=right+' ';
+  if(onDelete){const x=document.createElement('button');x.textContent='Delete';x.onclick=()=>{if(x.textContent==='Delete')x.textContent='Tap again';else onDelete()};b.append(x)}
+  li.append(a,b);return li;
+}
+function save(){
+  try{localStorage.setItem('expenses',JSON.stringify(items))}catch(e){alert('Could not save on this device.')}
+}
+let budgets={};
+try{budgets=JSON.parse(localStorage.getItem('budgets'))||{}}catch(e){}
+$('budgetCategory').innerHTML=$('category').innerHTML;
+let locks={};
+try{locks=JSON.parse(localStorage.getItem('budgetLocks'))||{}}catch(e){}
+const plan=()=>locks[shown]||budgets;
+const fillBudget=()=>{const c=plan()[$('budgetCategory').value];$('budget').value=c?(c/100).toFixed(2):''};
+$('budgetCategory').onchange=()=>{fillBudget();$('budgetMsg').textContent=''};
+$('lock').onchange=()=>{
+  const next={...locks};
+  if($('lock').checked)next[shown]={...budgets};else delete next[shown];
+  $('budgetMsg').textContent='';
+  try{localStorage.setItem('budgetLocks',JSON.stringify(next));locks=next}
+  catch(e){$('budgetMsg').textContent='Could not save on this device.'}
+  draw();
+};
+$('budgetForm').onsubmit=e=>{
+  e.preventDefault();
+  if(locks[shown])return;
+  const k=$('budgetCategory').value,c=Math.round($('budget').value*100);
+  if(c>0)budgets[k]=c;else delete budgets[k];
+  try{localStorage.setItem('budgets',JSON.stringify(budgets));$('budgetMsg').textContent=k+(c>0?' budget saved.':' budget removed.')}
+  catch(err){$('budgetMsg').textContent='Could not save on this device.'}
+  fillBudget();draw();
+};
+let shown=today().slice(0,7);
+const monthName=(m,o)=>new Date(m+'-01T00:00').toLocaleDateString('en-AU',o);
+function shift(n){$('budgetMsg').textContent='';const [y,mo]=shown.split('-').map(Number),d=new Date(y,mo-1+n,1);shown=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');draw()}
+$('prev').onclick=()=>shift(-1);
+$('next').onclick=()=>shift(1);
+function draw(){
+  const mine=items.filter(i=>i.date.startsWith(shown)),sums={};
+  mine.forEach(i=>sums[i.category]=(sums[i.category]||0)+i.cents);
+  const budgets=plan(),locked=!!locks[shown];
+  $('lock').checked=locked;
+  $('lockText').textContent=(locked?'Locked for ':'Slide to lock ')+monthName(shown,{month:'long',year:'numeric'});
+  for(const el of $('budgetForm').querySelectorAll('select,input,button'))el.disabled=locked;
+  fillBudget();
+  $('month').textContent=monthName(shown,{month:'long',year:'numeric'});
+  $('heading').textContent='Expenses in '+monthName(shown,{month:'long'});
+  $('total').textContent=money(mine.reduce((t,i)=>t+i.cents,0));
+  $('cats').replaceChildren(...Object.keys({...budgets,...sums}).sort((a,b)=>(sums[b]||0)-(sums[a]||0)).map(k=>{
+    const v=sums[k]||0,b=budgets[k];
+    return b?row(k,money(v)+' of '+money(b),money(Math.abs(b-v))+(v>b?' over':' left')):row(k,'',money(v));
+  }));
+  $('list').replaceChildren(...[...mine].sort((a,b)=>b.date.localeCompare(a.date)).map(i=>
+    row(i.note||i.category,i.date+', '+i.category,money(i.cents),()=>{
+      items=items.filter(x=>x!==i);save();draw();
+    })));
+}
+$('export').onclick=()=>{
+  const q=v=>{v=String(v);if(/^[=+\-@]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'};
+  const rows=[['Date','Category','Note','Amount'],...items.map(i=>[i.date,i.category,i.note,(i.cents/100).toFixed(2)])];
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob(['\ufeff'+rows.map(r=>r.map(q).join(',')).join('\r\n')],{type:'text/csv'}));
+  a.download='expenses-'+today()+'.csv';
+  a.click();
+};
+$('date').value=today();
+$('form').onsubmit=e=>{
+  e.preventDefault();
+  items.push({cents:Math.round($('amount').value*100),category:$('category').value,date:$('date').value,note:$('note').value.trim()});
+  shown=$('date').value.slice(0,7);
+  save();draw();
+  $('amount').value='';$('note').value='';
+};
+draw();
+</script>
+</body>
+</html>
